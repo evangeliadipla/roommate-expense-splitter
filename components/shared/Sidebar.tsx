@@ -1,7 +1,8 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { 
   LayoutDashboard, 
   Receipt, 
@@ -14,6 +15,8 @@ import {
   LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/client";
+import { signOutAction } from "@/actions/auth";
 
 interface SidebarProps {
   className?: string;
@@ -31,6 +34,39 @@ const navItems = [
 
 export default function Sidebar({ className, onClose }: SidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [email, setEmail] = useState<string>("");
+  const [fullName, setFullName] = useState<string>("");
+  const [initials, setInitials] = useState<string>("");
+
+  useEffect(() => {
+    const supabase = createClient();
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (user) {
+        setEmail(user.email || "");
+        const name = user.user_metadata?.full_name || user.email?.split("@")[0] || "User";
+        setFullName(name);
+        
+        const nameParts = name.split(" ");
+        const init = nameParts
+          .map((p: string) => p[0])
+          .join("")
+          .substring(0, 2)
+          .toUpperCase() || "U";
+        setInitials(init);
+      }
+    });
+  }, []);
+
+  const handleLogout = async () => {
+    const result = await signOutAction();
+    if (result && result.error) {
+      console.error("Error signing out:", result.error);
+    } else {
+      router.push("/login");
+      router.refresh();
+    }
+  };
 
   return (
     <aside className={cn(
@@ -101,19 +137,19 @@ export default function Sidebar({ className, onClose }: SidebarProps) {
       <div className="p-4 border-t border-slate-800 mt-auto">
         <div className="flex items-center gap-3 p-2 rounded-xl bg-slate-800/20 border border-transparent hover:border-slate-800 hover:bg-slate-800/40 transition-all">
           <div className="h-9 w-9 rounded-full bg-gradient-to-br from-emerald-500 to-indigo-600 flex items-center justify-center text-white font-semibold text-sm shadow-inner shrink-0">
-            JD
+            {initials || "U"}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-white truncate">John Doe</p>
-            <p className="text-xs text-slate-500 truncate">john@splitshare.com</p>
+            <p className="text-sm font-medium text-white truncate">{fullName || "Loading..."}</p>
+            <p className="text-xs text-slate-500 truncate">{email}</p>
           </div>
-          <Link 
-            href="/login" 
+          <button 
+            onClick={handleLogout}
             className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-all shrink-0"
             title="Log Out"
           >
             <LogOut className="h-4 w-4" />
-          </Link>
+          </button>
         </div>
       </div>
     </aside>

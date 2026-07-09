@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { User, Mail, Lock, ArrowLeft, Loader2 } from "lucide-react";
+import { signUpAction } from "@/actions/auth";
 
 export default function Signup() {
   const router = useRouter();
@@ -14,7 +15,7 @@ export default function Signup() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !email || !password || !confirmPassword) {
       setError("Please fill in all fields.");
@@ -28,12 +29,14 @@ export default function Signup() {
     setIsLoading(true);
     setError("");
 
-    // Simulate signup request
-    setTimeout(() => {
+    const result = await signUpAction({ email, password, fullName: name });
+    if (result && result.error) {
+      setError(result.error);
       setIsLoading(false);
-      // For static demo: proceed straight to onboarding
+    } else {
       router.push("/onboarding");
-    }, 1000);
+      router.refresh();
+    }
   };
 
   return (

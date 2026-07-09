@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Menu, X } from "lucide-react";
 import Sidebar from "./Sidebar";
+import { createClient } from "@/lib/supabase/client";
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -10,6 +11,23 @@ interface AppShellProps {
 
 export default function AppShell({ children }: AppShellProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [initials, setInitials] = useState<string>("U");
+
+  useEffect(() => {
+    const supabase = createClient();
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (user) {
+        const name = user.user_metadata?.full_name || user.email?.split("@")[0] || "User";
+        const nameParts = name.split(" ");
+        const init = nameParts
+          .map((p: string) => p[0])
+          .join("")
+          .substring(0, 2)
+          .toUpperCase() || "U";
+        setInitials(init);
+      }
+    });
+  }, []);
 
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
   const closeSidebar = () => setIsSidebarOpen(false);
@@ -62,7 +80,7 @@ export default function AppShell({ children }: AppShellProps) {
           </div>
           
           <div className="h-8 w-8 rounded-full bg-gradient-to-br from-emerald-500 to-indigo-600 flex items-center justify-center text-white font-semibold text-xs">
-            JD
+            {initials}
           </div>
         </header>
 

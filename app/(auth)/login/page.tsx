@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Mail, Lock, ArrowLeft, Loader2 } from "lucide-react";
+import { signInAction } from "@/actions/auth";
 
 export default function Login() {
   const router = useRouter();
@@ -12,7 +13,7 @@ export default function Login() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || !password) {
       setError("Please fill in all fields.");
@@ -22,12 +23,14 @@ export default function Login() {
     setIsLoading(true);
     setError("");
 
-    // Simulate network request
-    setTimeout(() => {
+    const result = await signInAction({ email, password });
+    if (result && result.error) {
+      setError(result.error);
       setIsLoading(false);
-      // For static demo: proceed straight to dashboard
+    } else {
       router.push("/dashboard");
-    }, 1000);
+      router.refresh();
+    }
   };
 
   return (
@@ -155,8 +158,8 @@ export default function Login() {
           </form>
 
           <div className="mt-6 border-t border-slate-800/80 pt-6">
-            <p className="text-center text-xs text-slate-500">
-              Disclaimer: This is a static demo placeholder. Click sign in to bypass credentials.
+            <p className="text-center text-xs text-slate-500 font-medium">
+              Enter your email and password to log in.
             </p>
           </div>
         </div>
