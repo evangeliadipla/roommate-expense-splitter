@@ -10,6 +10,9 @@ import {
 import PageHeader from "@/components/shared/PageHeader";
 import StatCard from "@/components/shared/StatCard";
 
+import { redirect } from "next/navigation";
+import { getCurrentUserHousehold } from "@/lib/queries/households";
+
 // Mock recent expenses
 const recentExpenses = [
   { id: 1, title: "Internet bill - June", category: "Internet", amount: 45.00, payer: "Alex Johnson", date: "Jul 05, 2026", split: "Split equally" },
@@ -24,13 +27,19 @@ const debts = [
   { name: "Eva Smith", amount: 115.00, isOwed: false, avatar: "ES" },
 ];
 
-export default function Dashboard() {
+export default async function Dashboard() {
+  const household = await getCurrentUserHousehold();
+
+  if (!household) {
+    redirect("/onboarding");
+  }
+
   return (
     <div className="space-y-8">
       {/* Page Header */}
       <PageHeader 
-        title="Dashboard" 
-        description="Overview of your household expenses and roommate balances."
+        title={`Dashboard — ${household.name}`} 
+        description={`Overview of expenses and roommate balances for ${household.name}.`}
         action={
           <Link 
             href="/expenses/new"

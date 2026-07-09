@@ -1,6 +1,6 @@
 # Roommate Expense Splitter — Database Schema Documentation
 
-This document describes the database schema, relationships, Row Level Security (RLS) policies, indexes, and triggers implemented in `supabase/migrations/001_initial_schema.sql` for the Roommate Expense Splitter app.
+This document describes the database schema, relationships, Row Level Security (RLS) policies, indexes, and triggers implemented in `supabase/migrations/001_initial_schema.sql` and follow-up migrations for the Roommate Expense Splitter app.
 
 ---
 
@@ -17,6 +17,7 @@ The diagram below outlines the core relationships between tables in the schema.
 ```mermaid
 erDiagram
     users ||--o| profiles : "has profile"
+    profiles ||--o{ households : "creates"
     profiles ||--o{ household_members : "is member of"
     households ||--o{ household_members : "has members"
     households ||--o{ expenses : "contains"
@@ -46,6 +47,7 @@ Represents a group of roommates sharing expenses.
 * **id** (UUID, PK): Auto-generated unique identifier.
 * **name** (TEXT): The name of the household (e.g., "Apartment 4B").
 * **currency** (TEXT): Currency used for split calculations (defaults to `'EUR'`).
+* **created_by** (UUID, FK): References `profiles.id`, identifying the authenticated user who created the household.
 * **created_at** / **updated_at** (TIMESTAMP WITH TIME ZONE): Standard tracking columns.
 
 ### 3. `household_members`
@@ -112,6 +114,7 @@ Row Level Security is enabled on **all tables**. Security Definer functions are 
 1. `public.is_household_member(p_household_id, p_user_id)`: Checks if the user is a member of the given household.
 2. `public.is_household_owner(p_household_id, p_user_id)`: Checks if the user is the owner of the household.
 3. `public.household_has_members(p_household_id)`: Checks whether a household already has any members. This is used by the initial-owner insert policy without relying on RLS-visible rows.
+4. `public.is_household_creator(p_household_id, p_user_id)`: Checks whether the user created the household. This is used by onboarding RLS without querying `households` directly from `household_members` policies.
 
 ### Policies List
 
@@ -119,11 +122,11 @@ Row Level Security is enabled on **all tables**. Security Definer functions are 
 | :--- | :--- | :--- |
 | `profiles` | SELECT | User's own profile OR shares a household with the profile owner |
 | `profiles` | UPDATE | User's own profile (`id = auth.uid()`), and the updated row must remain their profile |
-| `households` | SELECT | User is a member of the household |
+| `households` | SELECT | User is a member of the household or created it |
 | `households` | UPDATE | User is the owner of the household, and the updated row must remain owner-accessible |
-| `households` | INSERT | User is authenticated |
+| `households` | INSERT | User is authenticated and `created_by = auth.uid()` |
 | `household_members` | SELECT | User is a member of the household |
-| `household_members` | INSERT | Self-inserting as the first member with `role = 'owner'`, or added by an existing household owner |
+| `household_members` | INSERT | Household creator self-inserting as the first member with `role = 'owner'`, or added by an existing household owner |
 | `household_members` | UPDATE | User is the owner of the household, and the updated row must remain owner-accessible |
 | `household_members` | DELETE | User is the owner of the household OR deleting their own membership (leaving) |
 | `expenses` | SELECT / DELETE | User is a member of the household |
@@ -154,6 +157,7 @@ To keep queries fast and join tables efficient as the database scales, index fie
 
 * `household_members(household_id)`
 * `household_members(user_id)`
+* `households(created_by)`
 * `expenses(household_id)`
 * `expenses(paid_by)`
 * `expense_splits(expense_id)`

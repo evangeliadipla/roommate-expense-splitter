@@ -38,6 +38,7 @@ export default function Sidebar({ className, onClose }: SidebarProps) {
   const [email, setEmail] = useState<string>("");
   const [fullName, setFullName] = useState<string>("");
   const [initials, setInitials] = useState<string>("");
+  const [householdName, setHouseholdName] = useState<string>("Loading...");
 
   useEffect(() => {
     const supabase = createClient();
@@ -54,6 +55,30 @@ export default function Sidebar({ className, onClose }: SidebarProps) {
           .substring(0, 2)
           .toUpperCase() || "U";
         setInitials(init);
+
+        // Fetch user's household name dynamically
+        supabase
+          .from("household_members")
+          .select(`
+            households (
+              name
+            )
+          `)
+          .eq("user_id", user.id)
+          .limit(1)
+          .then(({ data, error }) => {
+            if (!error && data && data.length > 0) {
+              const h = data[0].households;
+              const hObj = Array.isArray(h) ? h[0] : h;
+              if (hObj?.name) {
+                setHouseholdName(hObj.name);
+              } else {
+                setHouseholdName("No Household");
+              }
+            } else {
+              setHouseholdName("No Household");
+            }
+          });
       }
     });
   }, []);
@@ -96,7 +121,7 @@ export default function Sidebar({ className, onClose }: SidebarProps) {
             </div>
             <div className="text-left overflow-hidden">
               <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider leading-none mb-0.5">Household</p>
-              <p className="text-sm font-medium text-white truncate">Greenwood Manor</p>
+              <p className="text-sm font-medium text-white truncate">{householdName}</p>
             </div>
           </div>
           <ChevronDown className="h-4 w-4 text-slate-500 group-hover:text-slate-400 transition-colors shrink-0" />
