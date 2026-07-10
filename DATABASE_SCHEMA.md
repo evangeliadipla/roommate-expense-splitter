@@ -68,6 +68,7 @@ Stores shared expenses logged within a household.
 * **category** (TEXT): The expense category. Checked constraint: `category IN ('rent', 'utilities', 'groceries', 'internet', 'cleaning', 'household_items', 'other')`.
 * **amount** (NUMERIC(10, 2)): The monetary value. Checked constraint: `amount > 0` (must be positive).
 * **date** (DATE): The date the expense occurred (defaults to current date).
+* **notes** (TEXT, nullable): Optional notes, limited to 500 characters.
 * **created_at** / **updated_at** (TIMESTAMP WITH TIME ZONE).
 
 ### 5. `expense_splits`
@@ -116,6 +117,10 @@ Row Level Security is enabled on **all tables**. Security Definer functions are 
 3. `public.household_has_members(p_household_id)`: Checks whether a household already has any members. This is used by the initial-owner insert policy without relying on RLS-visible rows.
 4. `public.is_household_creator(p_household_id, p_user_id)`: Checks whether the user created the household. This is used by onboarding RLS without querying `households` directly from `household_members` policies.
 
+### Atomic Expense Function
+
+`public.create_expense_with_equal_splits(...)` creates an expense and all equal split rows atomically. It accepts integer cents, validates household membership for the caller, payer, and every participant, rejects duplicates, and distributes remainder cents by participant UUID order. The function is `SECURITY INVOKER`, so authenticated-user table privileges and RLS remain active. Execute permission is revoked from `PUBLIC` and `anon` and granted only to `authenticated`.
+
 ### Policies List
 
 | Table | Operation | Policy Name / Condition |
@@ -130,7 +135,7 @@ Row Level Security is enabled on **all tables**. Security Definer functions are 
 | `household_members` | UPDATE | User is the owner of the household, and the updated row must remain owner-accessible |
 | `household_members` | DELETE | User is the owner of the household OR deleting their own membership (leaving) |
 | `expenses` | SELECT / DELETE | User is a member of the household |
-| `expenses` | INSERT | User is a member of the household and is the payer (`auth.uid() = paid_by`) |
+| `expenses` | INSERT | User is a member of the household and `paid_by` is also a member of that household |
 | `expenses` | UPDATE | User is a member of the household, and the updated payer must also be a household member |
 | `expense_splits` | SELECT / DELETE | User is a member of the household associated with the expense |
 | `expense_splits` | INSERT / UPDATE | User is a member of the household associated with the expense, and the split user must also belong to that household |
