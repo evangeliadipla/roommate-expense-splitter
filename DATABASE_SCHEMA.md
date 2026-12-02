@@ -105,6 +105,19 @@ Templates representing recurring bills.
 * **end_date** (DATE): Optional termination date. Checked constraint: `end_date IS NULL OR end_date >= start_date`.
 * **created_at** / **updated_at** (TIMESTAMP WITH TIME ZONE).
 
+### 8. `household_invitations`
+Tracks secure, email-bound invitations created by household owners.
+* **id** (UUID, PK): Auto-generated unique identifier.
+* **household_id** (UUID, FK): References `households.id` (`ON DELETE CASCADE`).
+* **created_by** (UUID, non-null FK): References `profiles.id` (`ON DELETE CASCADE`).
+* **invited_email** (TEXT): Authoritatively normalized to lowercase and trimmed form, with database format and length constraints.
+* **token_hash** (TEXT, Unique): Lowercase 64-character SHA-256 hash. The plaintext token is never stored.
+* **status** (TEXT): Constraint `status IN ('pending', 'accepted', 'revoked')`. Defaults to `'pending'`.
+* **created_at** / **expires_at** (TIMESTAMP WITH TIME ZONE): A constraint requires `expires_at` to be exactly seven days after `created_at`.
+* **accepted_at** / **accepted_by** / **revoked_at** (TIMESTAMP WITH TIME ZONE / UUID): Status/timestamp constraints keep these lifecycle fields consistent.
+
+Only `pending`, `accepted`, and `revoked` are stored. A pending invitation whose `expires_at` is in the past is derived as `expired` by queries and the application. An expired or revoked email can be invited again. Direct API writes are denied; lifecycle changes must use the invitation functions.
+
 ---
 
 ## Row Level Security (RLS) Policies
@@ -121,6 +134,17 @@ Row Level Security is enabled on **all tables**. Security Definer functions are 
 
 `public.create_expense_with_equal_splits(...)` creates an expense and all equal split rows atomically. It accepts integer cents, validates household membership for the caller, payer, and every participant, rejects duplicates, and distributes remainder cents by participant UUID order. The function is `SECURITY INVOKER`, so authenticated-user table privileges and RLS remain active. Execute permission is revoked from `PUBLIC` and `anon` and granted only to `authenticated`.
 
+### Secure Invitation Functions
+
+The following `SECURITY DEFINER` functions use an empty `search_path`, fully qualified relations/functions, explicit `auth.uid()` validation, and server-side authorization:
+
+1. `public.create_household_invitation(p_household_id, p_email)`: Authenticates the caller as owner, uses `auth.users.email` as the authoritative caller email, normalizes and validates the target email, rejects self/existing-member/duplicate-live invitations, locks the household row to serialize duplicate creation, generates a 256-bit URL-safe token from cryptographically random database values, persists only its SHA-256 hash, returns the plaintext token once, and sets trusted seven-day timestamps.
+2. `public.get_invitation_preview(p_token_hash)`: Requires authentication, validates the hash, compares the authoritative authenticated email, and returns only a lifecycle status plus the household name for a live matching invitation. It never returns the target email or token hash.
+3. `public.revoke_household_invitation(p_invitation_id)`: Locks the invitation row, verifies the caller is the household owner, and changes only a stored `pending` invitation to `revoked`.
+4. `public.accept_household_invitation(p_token_hash)`: Locks the invitation row, verifies token/status/expiration/email, locks the authenticated user's profile row to serialize concurrent joins, rejects any existing household membership, inserts a `member` role, and marks the invitation accepted in the same transaction.
+
+Execution is revoked from `PUBLIC` and `anon`; only `authenticated` receives `EXECUTE`. Authenticated clients have column-level `SELECT` access to the safe invitation history fields, subject to owner-only RLS. They have no direct invitation write access and cannot select `token_hash`.
+
 ### Policies List
 
 | Table | Operation | Policy Name / Condition |
@@ -131,7 +155,7 @@ Row Level Security is enabled on **all tables**. Security Definer functions are 
 | `households` | UPDATE | User is the owner of the household, and the updated row must remain owner-accessible |
 | `households` | INSERT | User is authenticated and `created_by = auth.uid()` |
 | `household_members` | SELECT | User is a member of the household |
-| `household_members` | INSERT | Household creator self-inserting as the first member with `role = 'owner'`, or added by an existing household owner |
+| `household_members` | INSERT | Household creator self-inserting as the first member with `role = 'owner'`; invited members are inserted only by the secure acceptance function |
 | `household_members` | UPDATE | User is the owner of the household, and the updated row must remain owner-accessible |
 | `household_members` | DELETE | User is the owner of the household OR deleting their own membership (leaving) |
 | `expenses` | SELECT / DELETE | User is a member of the household |
@@ -144,6 +168,7 @@ Row Level Security is enabled on **all tables**. Security Definer functions are 
 | `settlements` | UPDATE | User is a member of the household, and both settlement users must remain household members |
 | `recurring_expenses` | SELECT | User is a member of the household |
 | `recurring_expenses` | INSERT / UPDATE / DELETE | User is the owner of the household |
+| `household_invitations` | SELECT | User is the owner of the household; grants expose only safe history columns and exclude `token_hash` |
 
 ---
 
@@ -171,3 +196,6 @@ To keep queries fast and join tables efficient as the database scales, index fie
 * `settlements(from_user)`
 * `settlements(to_user)`
 * `recurring_expenses(household_id)`
+* Unique constraint index on `household_invitations(token_hash)`
+* `household_invitations(household_id, created_at DESC)`
+* `household_invitations(household_id, invited_email, status, expires_at)`

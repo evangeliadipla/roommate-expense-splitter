@@ -1,13 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Mail, Lock, ArrowLeft, Loader2 } from "lucide-react";
 import { signInAction } from "@/actions/auth";
+import { getSafeInviteReturnPath } from "@/lib/validations/invitations";
 
-export default function Login() {
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextParam = searchParams.get("next");
+  const safeNextPath = getSafeInviteReturnPath(nextParam);
+  const signupHref = safeNextPath.startsWith("/invite/")
+    ? `/signup?next=${encodeURIComponent(safeNextPath)}`
+    : "/signup";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -28,7 +35,7 @@ export default function Login() {
       setError(result.error);
       setIsLoading(false);
     } else {
-      router.push("/dashboard");
+      router.push(safeNextPath);
       router.refresh();
     }
   };
@@ -60,7 +67,7 @@ export default function Login() {
         </h2>
         <p className="mt-2 text-center text-sm text-slate-400">
           Or{" "}
-          <Link href="/signup" className="font-semibold text-indigo-400 hover:text-indigo-300 transition-colors">
+          <Link href={signupHref} className="font-semibold text-indigo-400 hover:text-indigo-300 transition-colors">
             create a new household account
           </Link>
         </p>
@@ -165,5 +172,21 @@ export default function Login() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function Login() {
+  return (
+    <Suspense fallback={
+      <div className="flex-1 flex flex-col justify-center min-h-screen bg-slate-900 text-slate-100 px-4 py-12 sm:px-6 lg:px-8 relative font-sans">
+        <div className="absolute inset-0 bg-radial-center from-indigo-900/10 via-slate-950 to-slate-950 pointer-events-none z-0" />
+        <div className="sm:mx-auto sm:w-full sm:max-w-md relative z-10 text-center text-slate-400">
+          <Loader2 className="animate-spin h-8 w-8 mx-auto text-indigo-500 mb-4" />
+          <span>Loading login form...</span>
+        </div>
+      </div>
+    }>
+      <LoginForm />
+    </Suspense>
   );
 }

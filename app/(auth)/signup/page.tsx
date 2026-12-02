@@ -1,13 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { User, Mail, Lock, ArrowLeft, Loader2 } from "lucide-react";
 import { signUpAction } from "@/actions/auth";
+import { getSafeInviteReturnPath } from "@/lib/validations/invitations";
 
-export default function Signup() {
+function SignupForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextParam = searchParams.get("next");
+  const safeNextPath = getSafeInviteReturnPath(nextParam);
+  const loginHref = safeNextPath.startsWith("/invite/")
+    ? `/login?next=${encodeURIComponent(safeNextPath)}`
+    : "/login";
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -34,7 +41,7 @@ export default function Signup() {
       setError(result.error);
       setIsLoading(false);
     } else {
-      router.push("/onboarding");
+      router.push(safeNextPath);
       router.refresh();
     }
   };
@@ -66,7 +73,7 @@ export default function Signup() {
         </h2>
         <p className="mt-2 text-center text-sm text-slate-400">
           Or{" "}
-          <Link href="/login" className="font-semibold text-indigo-400 hover:text-indigo-300 transition-colors">
+          <Link href={loginHref} className="font-semibold text-indigo-400 hover:text-indigo-300 transition-colors">
             log in to your existing account
           </Link>
         </p>
@@ -202,11 +209,27 @@ export default function Signup() {
 
           <div className="mt-6 border-t border-slate-800/80 pt-6">
             <p className="text-center text-xs text-slate-500 font-medium">
-              You will be redirected to the Household setup screen upon signing up.
+              After signing up, you will continue to your dashboard or invitation.
             </p>
           </div>
         </div>
       </div>
     </div>
+  );
+}
+
+export default function Signup() {
+  return (
+    <Suspense fallback={
+      <div className="flex-1 flex flex-col justify-center min-h-screen bg-slate-900 text-slate-100 px-4 py-12 sm:px-6 lg:px-8 relative font-sans">
+        <div className="absolute inset-0 bg-radial-center from-indigo-900/10 via-slate-950 to-slate-950 pointer-events-none z-0" />
+        <div className="sm:mx-auto sm:w-full sm:max-w-md relative z-10 text-center text-slate-400">
+          <Loader2 className="animate-spin h-8 w-8 mx-auto text-indigo-500 mb-4" />
+          <span>Loading signup form...</span>
+        </div>
+      </div>
+    }>
+      <SignupForm />
+    </Suspense>
   );
 }
